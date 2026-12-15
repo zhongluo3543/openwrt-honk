@@ -264,6 +264,15 @@ grep -Fq 'lan_device: device' luci-app-honk/htdocs/luci-static/resources/view/ho
 grep -Fq 'expect_sha256: formSnapshotSha' luci-app-honk/htdocs/luci-static/resources/view/honk/overview.js
 grep -Fq 'let formSnapshotSha = null' luci-app-honk/htdocs/luci-static/resources/view/honk/overview.js
 
+# DNS cache coverage must report the configured persistent DNS owner, not a hard-coded false.
+grep -Fq 'persistent: bool' ci/patches/honk-core-config-validate.patch
+grep -Fq 'let persistent = state.config.read().await.experimental.cache_file.stores_dns();' ci/patches/honk-core-config-validate.patch
+grep -Fq '"persistent":snapshot.persistent' ci/patches/honk-core-config-validate.patch
+! grep -Fq '"persistent":false' ci/patches/honk-core-config-validate.patch || {
+	echo 'DNS cache API must not hard-code persistent=false.' >&2
+	exit 1
+}
+
 # --- Linux 6.6 实验通道的 pin 保护 ---
 # 官方自动同步只认 ci/pins.env；一旦它也能改实验 pin，第三方核心就会被官方
 # 上游悄悄顶掉。这里用静态断言把两条轨道钉死。

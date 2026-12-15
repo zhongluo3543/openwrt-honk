@@ -137,3 +137,37 @@
              Ok::<(), anyhow::Error>(())
          }
          .await;
+
+--- a/crates/honk-core/src/native_api/dns/cache.rs
++++ b/crates/honk-core/src/native_api/dns/cache.rs
+@@ -30,6 +30,7 @@ pub(super) struct Snapshot {
+     limit: usize,
+     entries: Vec<ExactCacheEntry>,
+     usage: CacheUsage,
++    persistent: bool,
+     bytes: usize,
+     wall: SystemTime,
+ }
+@@ -142,6 +143,7 @@ pub(super) async fn serve(
+     let bytes = overhead
+         + entries.iter().map(|entry| entry.cost).sum::<usize>()
+         + (entries.capacity() - entries.len()) * std::mem::size_of::<ExactCacheEntry>();
++    let persistent = state.config.read().await.experimental.cache_file.stores_dns();
+     let snapshot = Snapshot {
+         id: Uuid::new_v4().to_string(),
+         instance: api.recorder.instance().to_owned(),
+@@ -154,6 +156,7 @@ pub(super) async fn serve(
+         entries,
+         usage: inspection.usage,
++        persistent,
+         bytes,
+         wall,
+     };
+@@ -258,7 +261,7 @@ fn page(
+     };
+     let response = json_response(
+-        &json!({"observed_at":snapshot.observed_at,"coverage":{"positive":true,"negative":true,"persistent":false},
++        &json!({"observed_at":snapshot.observed_at,"coverage":{"positive":true,"negative":true,"persistent":snapshot.persistent},
+         "entries":rows,"total":snapshot.entries.len(),"next_cursor":cursor,
+         "usage":{"entries":usage.entries.to_string(),"entry_capacity":usage.entry_capacity.to_string()}}),
+         cap,
