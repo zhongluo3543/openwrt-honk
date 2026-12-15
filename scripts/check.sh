@@ -268,8 +268,10 @@ grep -Fq 'let formSnapshotSha = null' luci-app-honk/htdocs/luci-static/resources
 grep -Fq 'persistent: bool' ci/patches/honk-core-config-validate.patch
 grep -Fq 'let persistent = state.config.read().await.experimental.cache_file.stores_dns();' ci/patches/honk-core-config-validate.patch
 grep -Fq '"persistent":snapshot.persistent' ci/patches/honk-core-config-validate.patch
-! grep -Fq '"persistent":false' ci/patches/honk-core-config-validate.patch || {
-	echo 'DNS cache API must not hard-code persistent=false.' >&2
+# Check added diff lines only: unified diffs retain removed source lines prefixed with '-'.
+grep -Fq '+        &json!({"observed_at":snapshot.observed_at,"coverage":{"positive":true,"negative":true,"persistent":snapshot.persistent}' ci/patches/honk-core-config-validate.patch
+! grep -E '^\\+[^+].*"persistent":false' ci/patches/honk-core-config-validate.patch || {
+	echo 'Added DNS cache API code must not hard-code persistent=false.' >&2
 	exit 1
 }
 
