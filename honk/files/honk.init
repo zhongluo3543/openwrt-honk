@@ -31,7 +31,7 @@ ensure_dns_cache_persistence() {
 			line = $0
 			clean = line
 			sub(/[[:space:]]*#.*/, "", clean)
-			if (!in_cache && clean ~ /^[[:space:]]*cache_file[[:space:]]*\\{[[:space:]]*$/) {
+			if (!in_cache && clean ~ /^[[:space:]]*cache_file[[:space:]]*\{[[:space:]]*$/) {
 				in_cache = 1
 				count = 0
 				enabled = 0
@@ -43,11 +43,11 @@ ensure_dns_cache_persistence() {
 				if (tolower(clean) ~ /^[[:space:]]*enabled[[:space:]]*:[[:space:]]*(true|yes|1|on)[[:space:]]*$/) {
 					enabled = 1
 					indent = clean
-					sub(/[^ \\t].*$/, "", indent)
+					sub(/[^ \t].*$/, "", indent)
 				}
 				if (tolower(clean) ~ /^[[:space:]]*store_dns[[:space:]]*:/)
 					has_store_dns = 1
-				if (clean ~ /^[[:space:]]*\\}[[:space:]]*$/) {
+				if (clean ~ /^[[:space:]]*\}[[:space:]]*$/) {
 					emit_block()
 					in_cache = 0
 					count = 0
