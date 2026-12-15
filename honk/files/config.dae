@@ -38,9 +38,10 @@ experimental {
     # Clash API 由面板按需开启（概览页 → Clash API）。开启时密钥写进 secrets.dae，
     # 这里不预置块，免得不认证的 9090 端口一直敞着。
 
-    # 缓存解析结果与订阅，重启后首包更快。
+    # 持久化运行时状态和 DNS 应答缓存，服务/路由器重启后可恢复未过期记录。
     cache_file {
         enabled: true
+        store_dns: true
     }
 }
 

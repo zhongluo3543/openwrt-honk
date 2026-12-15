@@ -9,6 +9,72 @@ STOP=10
 HONK_CONTROL=/usr/share/honk/control.sh
 HONK_CONFIG=/etc/honk/config.dae
 
+# Honk 默认只持久化运行时选择；store_dns 的上游默认值是 false。
+# 老版本已安装的 conffile 不会被包管理器覆盖，因此启动时只补齐
+# cache_file.enabled=true 且未显式声明 store_dns 的配置；显式 false 保持不变。
+ensure_dns_cache_persistence() {
+	local config_file tmp
+	config_file=${1:-$HONK_CONFIG}
+	[ -f "$config_file" ] && [ ! -L "$config_file" ] || return 1
+	tmp=$(mktemp "${config_file}.dns-cache.XXXXXX") || return 1
+	if ! awk '
+		function emit_block(i) {
+			if (enabled && !has_store_dns) {
+				for (i = 1; i < count; i++) print lines[i]
+				print indent "store_dns: true"
+				print lines[count]
+			} else {
+				for (i = 1; i <= count; i++) print lines[i]
+			}
+		}
+		{
+			line = $0
+			clean = line
+			sub(/[[:space:]]*#.*/, "", clean)
+			if (!in_cache && clean ~ /^[[:space:]]*cache_file[[:space:]]*\\{[[:space:]]*$/) {
+				in_cache = 1
+				count = 0
+				enabled = 0
+				has_store_dns = 0
+				indent = "        "
+			}
+			if (in_cache) {
+				lines[++count] = line
+				if (tolower(clean) ~ /^[[:space:]]*enabled[[:space:]]*:[[:space:]]*(true|yes|1|on)[[:space:]]*$/) {
+					enabled = 1
+					indent = clean
+					sub(/[^ \\t].*$/, "", indent)
+				}
+				if (tolower(clean) ~ /^[[:space:]]*store_dns[[:space:]]*:/)
+					has_store_dns = 1
+				if (clean ~ /^[[:space:]]*\\}[[:space:]]*$/) {
+					emit_block()
+					in_cache = 0
+					count = 0
+				}
+				next
+			}
+			print line
+		}
+		END {
+			if (in_cache)
+				for (i = 1; i <= count; i++) print lines[i]
+		}
+	' "$config_file" > "$tmp"; then
+		rm -f "$tmp"
+		return 1
+	fi
+	if cmp -s "$tmp" "$config_file"; then
+		rm -f "$tmp"
+		return 0
+	fi
+	chmod 0600 "$tmp" && mv -f "$tmp" "$config_file" || {
+		rm -f "$tmp"
+		return 1
+	}
+	logger -t honk "enabled persistent DNS cache in cache_file.store_dns"
+}
+
 boot() {
 	# 开机自启内置：只要服务已启用就拉起，并短暂等待 LAN IPv4 就绪（兼容 iStoreOS 等慢启动网卡）。
 	local enabled lan_net lan_ip i
@@ -45,6 +111,8 @@ start_service() {
 		return 1
 	}
 	# 兼容从旧包升级：旧版 prerm stop 不等排空就返回，这里若看到 dae0 或退出中的进程先等最多 10 秒。
+	# 旧安装的 /etc/honk/config.dae 属于 conffile，升级不会覆盖；启动时补齐 DNS 持久化开关。
+	ensure_dns_cache_persistence "$HONK_CONFIG" || logger -t honk "could not enable persistent DNS cache; cache may be volatile"
 	drain_i=0
 	while [ "$drain_i" -lt 10 ]; do
 		ip link show dev dae0 >/dev/null 2>&1 || pidof honk-core >/dev/null 2>&1 || break
