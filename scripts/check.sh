@@ -279,10 +279,17 @@ grep -Fq 'let persistent = state.config.read().await.experimental.cache_file.sto
 grep -Fq '"persistent":snapshot.persistent' ci/patches/honk-core-config-validate.patch
 # Check added diff lines only: unified diffs retain removed source lines prefixed with '-'.
 grep -Fq '+        &json!({"observed_at":snapshot.observed_at,"coverage":{"positive":true,"negative":true,"persistent":snapshot.persistent}' ci/patches/honk-core-config-validate.patch
-! awk '/^[+]/ && !/^[+][+][+]/ && /"persistent":false/ { bad=1 } END { exit bad }' ci/patches/honk-core-config-validate.patch || {
-	echo 'Added DNS cache API code must not hard-code persistent=false.' >&2
-	exit 1
-}
+python3 - <<'PY'
+from pathlib import Path
+
+added = [
+    line[1:]
+    for line in Path("ci/patches/honk-core-config-validate.patch").read_text().splitlines()
+    if line.startswith("+") and not line.startswith("+++")
+]
+if any('"persistent":false' in line for line in added):
+    raise SystemExit("Added DNS cache API code must not hard-code persistent=false.")
+PY
 # --- Linux 6.6 实验通道的 pin 保护 ---
 # 官方自动同步只认 ci/pins.env；一旦它也能改实验 pin，第三方核心就会被官方
 # 上游悄悄顶掉。这里用静态断言把两条轨道钉死。
