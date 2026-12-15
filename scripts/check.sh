@@ -245,7 +245,16 @@ grep -Fq '          - "25.12"' .github/workflows/release.yml
 	echo 'release.yml must not build SDK 24.10 packages: honk needs kernel 6.12+' >&2
 	exit 1
 }
-grep -Fq 'aarch64_cortex-a76' .github/workflows/release.yml
+grep -Fq '          - aarch64_cortex-a53' .github/workflows/release.yml
+! grep -Eq '          - (aarch64_cortex-a72|aarch64_cortex-a76|aarch64_generic|arm_cortex-a7_neon-vfpv4|arm_cortex-a9|x86_64)' .github/workflows/release.yml || {
+	echo 'release.yml must build only aarch64_cortex-a53.' >&2
+	exit 1
+}
+! grep -Fq '  feed-check:' .github/workflows/release.yml || {
+	echo 'release.yml must not run a secondary architecture build.' >&2
+	exit 1
+}
+grep -Fq 'gh release download "$tag" --repo "kenzok8/openwrt-honk"' .github/workflows/release.yml
 grep -Fq 'kernel_ok' scripts/install.sh
 grep -Fq "! rg -n 'MockBackend|mockBackend|mock-backend' dist" ci/build-doona.sh
 ! grep -Fq "! rg -n 'mock backend|MockBackend|mockBackend' dist" ci/build-doona.sh
@@ -270,11 +279,10 @@ grep -Fq 'let persistent = state.config.read().await.experimental.cache_file.sto
 grep -Fq '"persistent":snapshot.persistent' ci/patches/honk-core-config-validate.patch
 # Check added diff lines only: unified diffs retain removed source lines prefixed with '-'.
 grep -Fq '+        &json!({"observed_at":snapshot.observed_at,"coverage":{"positive":true,"negative":true,"persistent":snapshot.persistent}' ci/patches/honk-core-config-validate.patch
-! grep -E '^\\+[^+].*"persistent":false' ci/patches/honk-core-config-validate.patch || {
+! awk '/^[+]/ && !/^[+][+][+]/ && /"persistent":false/ { bad=1 } END { exit bad }' ci/patches/honk-core-config-validate.patch || {
 	echo 'Added DNS cache API code must not hard-code persistent=false.' >&2
 	exit 1
 }
-
 # --- Linux 6.6 实验通道的 pin 保护 ---
 # 官方自动同步只认 ci/pins.env；一旦它也能改实验 pin，第三方核心就会被官方
 # 上游悄悄顶掉。这里用静态断言把两条轨道钉死。
